@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <h2>Admin Dashboard</h2>
+      <div id="alert"></div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="bookings">All Bookings</button>
+        <button class="tab-btn" data-tab="trains">Manage Trains</button>
+        <button class="tab-btn" data-tab="stations">Manage Stations</button>
+      </div>
+
+      <section id="tab-bookings">
+        <div id="admin-bookings" class="loading">Loading bookings...</div>
+      </section>
+
+      <section id="tab-trains" class="hidden">
+        <form id="add-train-form" class="grid-3" style="margin-bottom:1rem;">
+          <div class="form-group"><label for="t_num">Train Number</label><input id="t_num" required placeholder="e.g. 12951" /></div>
+          <div class="form-group"><label for="t_name">Train Name</label><input id="t_name" required placeholder="Rajdhani Express" /></div>
+          <div class="form-group"><label for="t_type">Type</label><input id="t_type" placeholder="RAJ" /></div>
+          <div class="form-group"><label for="t_from">From Code</label><input id="t_from" required placeholder="MMCT" /></div>
+          <div class="form-group"><label for="t_to">To Code</label><input id="t_to" required placeholder="NDLS" /></div>
+          <div style="display:flex;align-items:flex-end;margin-bottom:1rem;"><button type="submit" class="btn">Add Train</button></div>
+        </form>
+        <div id="admin-trains" class="loading">Loading trains...</div>
+      </section>
+
+      <section id="tab-stations" class="hidden">
+        <form id="add-station-form" class="grid-3" style="margin-bottom:1rem;">
+          <div class="form-group"><label for="s_code">Station Code</label><input id="s_code" required placeholder="e.g. XYZ" /></div>
+          <div class="form-group"><label for="s_name">Station Name</label><input id="s_name" required placeholder="Example Junction" /></div>
+          <div class="form-group"><label for="s_state">State</label><input id="s_state" placeholder="Maharashtra" /></div>
+          <div style="display:flex;align-items:flex-end;margin-bottom:1rem;"><button type="submit" class="btn">Add Station</button></div>
+        </form>
+        <div id="admin-stations" class="loading">Loading stations...</div>
+      </section>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.setAttribute("aria-controls", "tab-" + btn.dataset.tab);
+      btn.setAttribute("aria-pressed", String(btn.classList.contains("active")));
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((item) => {
+          item.classList.toggle("active", item === btn);
+          item.setAttribute("aria-pressed", String(item === btn));
+        });
+        const tab = btn.dataset.tab;
+        activeTab = tab;
+        loadAdminData(tab);
+        ["bookings", "trains", "stations"].forEach((t) => {
+          document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tab);
+        });
+      });
+    });
+
+    function renderBookings(el, bookings) {
+      el.innerHTML = bookings.length ? `
+        <div class="table-wrap"><table>
+          <thead><tr><th>PNR</th><th>User ID</th><th>Train ID</th><th>Date</th><th>Class</th><th>Status</th><th>Fare</th></tr></thead>
+          <tbody>${bookings.map((b) => `<tr>
+            <td><strong>${escapeHtml(b.pnr)}</strong></td>
+            <td>${escapeHtml(b.user_id)}</td>
+            <td>${escapeHtml(b.train_id)}</td>
+            <td>${escapeHtml(b.journey_date)}</td>
+            <td>${escapeHtml(b.travel_class)}</td>
+            <td>${escapeHtml(b.booking_status)}</td>
+            <td>&#8377;${escapeHtml(b.total_fare)}</td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<p class="muted">No bookings found.</p>`;
+    }
+
+    function renderTrains(el, trains) {
+      el.innerHTML = trains.length ? `
+        <div class="table-wrap"><table>
+          <thead><tr><th>ID</th><th>Number</th><th>Name</th><th>From</th><th>To</th><th>Action</th></tr></thead>
+          <tbody>${trains.map((t) => `<tr>
+            <td>${t.id}</td>
+            <td><strong>${escapeHtml(t.train_number)}</strong></td>
+            <td>${escapeHtml(t.train_name)}${t.is_active ? "" : " (inactive)"}</td>
+            <td>${escapeHtml(t.from_station_code || "-")}</td>
+            <td>${escapeHtml(t.to_station_code || "-")}</td>
+            <td><button class="btn btn-danger btn-sm" aria-label="Delete train ${escapeHtml(t.train_number)}" onclick="delTrain(${t.id})">Delete</button></td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<p class="muted">No trains found.</p>`;
+    }
+
+    function renderStations(el, stations) {
+      el.innerHTML = stations.length ? `
+        <div class="table-wrap"><table>
+          <thead><tr><th>Code</th><th>Name</th><th>State</th></tr></thead>
+          <tbody>${stations.map((s) => `<tr>
+            <td><strong>${escapeHtml(s.station_code)}</strong></td>
+            <td>${escapeHtml(s.station_name)}${s.is_active ? "" : " (inactive)"}</td>
+            <td>${escapeHtml(s.state || "-")}</td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<p class="muted">No stations found.</p>`;
+    }
+
+    const views = { bookings: renderBookings, trains: renderTrains, stations: renderStations };
+    const offsets = { bookings: 0, trains: 0, stations: 0 };
+    const pageSize = 50;
+    let activeTab = "bookings";
+
+    async function loadAdminData(tab = activeTab, skip = offsets[tab]) {
+      const el = document.getElementById("admin-" + tab);
+      if (el.getAttribute("aria-busy") === "true") return;
+      el.setAttribute("aria-busy", "true");
+      try {
+        const data = await apiFetch("/api/admin/" + tab + "?skip=" + skip + "&limit=" + (pageSize + 1));
+        if (!data.length && skip > 0) {
+          el.removeAttribute("aria-busy");
+          await loadAdminData(tab, skip - pageSize);
+          return;
+        }
+        offsets[tab] = skip;
+        el.className = "";
+        views[tab](el, data.slice(0, pageSize));
+        if (skip || data.length > pageSize) {
+          const pager = document.createElement("nav");
+          pager.setAttribute("aria-label", tab + " pages");
+          const label = document.createElement("span");
+          label.textContent = "Page " + (skip / pageSize + 1);
+          pager.appendChild(label);
+          for (const [title, target] of [["Previous", skip - pageSize], ["Next", skip + pageSize]]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "btn btn-sm btn-secondary";
+            button.textContent = title;
+            button.disabled = target < 0 || (target > skip && data.length <= pageSize);
+            button.onclick = () => loadAdminData(tab, target);
+            pager.appendChild(button);
+          }
+          el.appendChild(pager);
+        }
+      } catch (err) {
+        el.className = "";
+        showAlert(el.id, err.message, "error");
+      } finally {
+        el.removeAttribute("aria-busy");
+      }
+    }
+
+    async function delTrain(id) {
+      if (!confirm("Delete this train?")) return;
+      try {
+        await apiFetch(`/api/admin/trains/${id}`, { method: "DELETE" });
+        showAlert("alert", "Train deleted.", "success");
+        await loadAdminData();
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    }
+
+    document.getElementById("add-train-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("/api/admin/trains", {
+          method: "POST",
+          body: JSON.stringify({
+            train_number: document.getElementById("t_num").value.trim(),
+            train_name: document.getElementById("t_name").value.trim(),
+            train_type: document.getElementById("t_type").value.trim() || null,
+            from_station_code: document.getElementById("t_from").value.trim().toUpperCase(),
+            to_station_code: document.getElementById("t_to").value.trim().toUpperCase(),
+          }),
+        });
+        e.target.reset();
+        showAlert("alert", "Train added.", "success");
+        await loadAdminData();
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    });
+
+    document.getElementById("add-station-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("/api/admin/stations", {
+          method: "POST",
+          body: JSON.stringify({
+            station_code: document.getElementById("s_code").value.trim().toUpperCase(),
+            station_name: document.getElementById("s_name").value.trim(),
+            state: document.getElementById("s_state").value.trim() || null,
+          }),
+        });
+        e.target.reset();
+        showAlert("alert", "Station added.", "success");
+        await loadAdminData();
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    });
+
+    if (getToken() && getUser()?.role === "admin") {
+      loadAdminData();
+    } else {
+      document.querySelector("main").replaceChildren(document.getElementById("alert"));
+      showAlert("alert", "Sign in with an administrator account to manage trains and stations.", "error");
+    }
+  </script>
+</body>
+</html>

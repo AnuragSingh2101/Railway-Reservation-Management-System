@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Bookings - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <h2>My Bookings</h2>
+      <div id="alert"></div>
+      <div id="bookings-area" aria-live="polite" class="loading">Loading your bookings...</div>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+    async function loadBookings() {
+      const area = document.getElementById("bookings-area");
+      if (!getToken()) {
+        area.className = "";
+        area.innerHTML = `<div class="alert alert-info">Please <a href="login.html">log in</a> to view your bookings.</div>`;
+        return;
+      }
+      try {
+        const bookings = await apiFetch("/api/bookings/my");
+        area.className = "";
+        if (!bookings || bookings.length === 0) {
+          area.innerHTML = `<p class="muted">You have no bookings yet. <a href="search.html">Search trains</a> to book a ticket.</p>`;
+          return;
+        }
+        const rows = bookings.map((b) => {
+          const badgeClass = b.booking_status === "CONFIRMED" ? "badge-confirmed" : "badge-cancelled";
+          const cancelBtn = b.booking_status === "CONFIRMED"
+            ? `<button class="btn btn-danger btn-sm" aria-label="Cancel booking ${escapeHtml(b.pnr)}" onclick="cancelBooking(${b.id})">Cancel</button>`
+            : `<span class="muted">-</span>`;
+          return `
+            <tr>
+              <td><strong>${escapeHtml(b.pnr)}</strong></td>
+              <td>${escapeHtml(b.journey_date)}</td>
+              <td>${escapeHtml(b.travel_class)}</td>
+              <td>${escapeHtml(b.total_passengers)}</td>
+              <td>&#8377;${escapeHtml(b.total_fare)}</td>
+              <td><span class="badge ${badgeClass}">${escapeHtml(b.booking_status)}</span></td>
+              <td>${cancelBtn}</td>
+            </tr>
+          `;
+        }).join("");
+        area.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>PNR</th>
+                  <th>Journey Date</th>
+                  <th>Class</th>
+                  <th>Passengers</th>
+                  <th>Fare</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+      } catch (err) {
+        area.className = "";
+        showAlert("alert", err.message, "error");
+      }
+    }
+
+    async function cancelBooking(id) {
+      if (!confirm("Are you sure you want to cancel this booking? Seats will be restored.")) return;
+      clearAlert("alert");
+      try {
+        await apiFetch(`/api/bookings/${id}/cancel`, { method: "POST" });
+        showAlert("alert", "Booking cancelled successfully and seats restored.", "success");
+        loadBookings();
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    }
+
+    loadBookings();
+  </script>
+</body>
+</html>

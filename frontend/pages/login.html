@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container" style="max-width:460px;">
+    <div class="card">
+      <h2>Login</h2>
+      <div id="alert"></div>
+      <form id="login-form">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input id="email" type="email" autocomplete="username" required placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" required placeholder="Your password" />
+        </div>
+        <button type="submit" class="btn">Login</button>
+      </form>
+      <p class="muted" style="margin-top:1rem;">New user? <a href="register.html">Register here</a>.</p>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+    const journey = bookingAfterLogin();
+    document.querySelector('a[href="register.html"]').href = "register.html" + journey;
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlert("alert");
+      const submit = e.target.querySelector('[type="submit"]');
+      if (submit.disabled) return;
+      submit.disabled = true;
+      try {
+        const data = await apiFetch("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: document.getElementById("email").value.trim(),
+            password: document.getElementById("password").value,
+          }),
+        });
+        setAuth(data.access_token, data.user);
+        showAlert("alert", "Login successful! Redirecting...", "success");
+        setTimeout(() => { window.location.href = journey ? "booking.html" + journey : "../index.html"; }, 800);
+      } catch (err) {
+        submit.disabled = false;
+        showAlert("alert", err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

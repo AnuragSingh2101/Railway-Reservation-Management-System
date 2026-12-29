@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book Ticket - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container" style="max-width:760px;">
+    <div class="card">
+      <h2>Book Railway Ticket (Simulated)</h2>
+      <div id="alert"></div>
+      <form id="booking-form">
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="train_id">Train ID</label>
+            <input id="train_id" type="number" min="1" required />
+          </div>
+          <div class="form-group">
+            <label for="journey_date">Journey Date</label>
+            <input id="journey_date" type="date" required />
+          </div>
+          <div class="form-group">
+            <label for="source_station_code">Source Station Code</label>
+            <input id="source_station_code" type="text" required placeholder="e.g. NDLS" />
+          </div>
+          <div class="form-group">
+            <label for="destination_station_code">Destination Station Code</label>
+            <input id="destination_station_code" type="text" required placeholder="e.g. BCT" />
+          </div>
+          <div class="form-group">
+            <label for="travel_class">Travel Class</label>
+            <select id="travel_class">
+              <option value="Sleeper">Sleeper</option>
+              <option value="3AC">3AC</option>
+              <option value="2AC">2AC</option>
+              <option value="1AC">1AC</option>
+              <option value="Chair Car">Chair Car</option>
+            </select>
+          </div>
+        </div>
+
+        <h3 style="margin:1rem 0 0.5rem;color:var(--primary);">Passengers</h3>
+        <div id="passengers-container"></div>
+        <button type="button" class="btn btn-secondary btn-sm" id="add-passenger-btn">+ Add Passenger</button>
+        <hr style="margin:1.25rem 0;border:none;border-top:1px solid var(--border);" />
+        <button type="submit" class="btn btn-accent">Confirm Simulated Booking</button>
+      </form>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+    function promptLogin() {
+      showAlert("alert", "Sign in before entering passenger details. ", "info");
+      const link = document.createElement("a");
+      link.href = "login.html" + bookingAfterLogin();
+      link.textContent = "Continue to login";
+      document.querySelector("#alert .alert").appendChild(link);
+      document.getElementById("booking-form").hidden = true;
+    }
+    if (!getToken()) promptLogin();
+
+    const container = document.getElementById("passengers-container");
+    let passengerSequence = 0;
+    const addButton = document.getElementById("add-passenger-btn");
+
+    function addPassengerRow() {
+      if (container.children.length >= 10) return;
+      passengerSequence += 1;
+      const div = document.createElement("div");
+      div.className = "passenger-row grid-3";
+      div.innerHTML = `
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Name</label>
+          <input type="text" name="p_name" maxlength="100" required placeholder="Passenger Name" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Age</label>
+          <input type="number" name="p_age" required min="1" max="120" value="25" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Gender</label>
+          <select name="p_gender">
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      `;
+      for (const label of div.querySelectorAll("label")) {
+        const input = label.nextElementSibling;
+        input.id = input.name + "-" + passengerSequence;
+        label.htmlFor = input.id;
+      }
+      if (container.children.length) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn btn-secondary btn-sm";
+        remove.textContent = "Remove passenger";
+        remove.onclick = () => {
+          div.remove();
+          addButton.disabled = false;
+          addButton.focus();
+        };
+        div.appendChild(remove);
+      }
+      container.appendChild(div);
+      addButton.disabled = container.children.length >= 10;
+    }
+
+    addPassengerRow();
+    document.getElementById("add-passenger-btn").addEventListener("click", addPassengerRow);
+
+    const qTrain = getQueryParam("train_id");
+    const qSrc = getQueryParam("source");
+    const qDst = getQueryParam("destination");
+    const selected = getQueryParam("travel_class");
+    const classSelect = document.getElementById("travel_class");
+    if (Array.from(classSelect.options).some(option => option.value === selected)) {
+      classSelect.value = selected;
+    }
+    const qDate = getQueryParam("journey_date");
+    if (/^[1-9]\d*$/.test(qTrain)) document.getElementById("train_id").value = qTrain;
+    if (qSrc) document.getElementById("source_station_code").value = qSrc.toUpperCase();
+    if (qDst) document.getElementById("destination_station_code").value = qDst.toUpperCase();
+    if (qDate) document.getElementById("journey_date").value = qDate;
+
+    document.getElementById("booking-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlert("alert");
+      if (!getToken()) {
+        promptLogin();
+        return;
+      }
+
+      const submit = e.target.querySelector('[type="submit"]');
+      if (submit.disabled) return;
+      submit.disabled = true;
+      const rows = Array.from(container.querySelectorAll(".passenger-row"));
+      const passengers = rows.map((row) => ({
+        passenger_name: row.querySelector('[name="p_name"]').value.trim(),
+        age: parseInt(row.querySelector('[name="p_age"]').value, 10),
+        gender: row.querySelector('[name="p_gender"]').value,
+      }));
+      try {
+        const srcCode = document.getElementById("source_station_code").value.trim().toUpperCase();
+        const dstCode = document.getElementById("destination_station_code").value.trim().toUpperCase();
+        const [srcStation, dstStation] = await Promise.all([
+          apiFetch(`/api/stations/${encodeURIComponent(srcCode)}`),
+          apiFetch(`/api/stations/${encodeURIComponent(dstCode)}`),
+        ]);
+        const booking = await apiFetch("/api/bookings", {
+          method: "POST",
+          body: JSON.stringify({
+            train_id: parseInt(document.getElementById("train_id").value, 10),
+            source_station_id: srcStation.id,
+            destination_station_id: dstStation.id,
+            journey_date: document.getElementById("journey_date").value,
+            travel_class: document.getElementById("travel_class").value,
+            total_passengers: passengers.length,
+            passengers,
+          }),
+        });
+
+        window.location.href = `confirmation.html?pnr=${encodeURIComponent(booking.pnr)}`;
+      } catch (err) {
+        submit.disabled = false;
+        if (!getToken()) promptLogin();
+        else showAlert("alert", err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Booking Confirmation - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container" style="max-width:720px;">
+    <div class="card">
+      <h2>Booking Confirmation</h2>
+      <div id="content" class="loading">Loading booking details...</div>
+      <div style="margin-top:1.25rem;display:flex;gap:0.75rem;flex-wrap:wrap;">
+        <a class="btn" href="my-bookings.html">My Bookings</a>
+        <a class="btn btn-secondary" href="pnr.html">PNR Enquiry</a>
+        <a class="btn btn-accent" href="search.html">Book Another</a>
+      </div>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+    const pnr = getQueryParam("pnr");
+    const el = document.getElementById("content");
+    function render(b) {
+      const paxRows = (b.passengers || []).map((p) => `
+        <tr>
+          <td>${escapeHtml(p.passenger_name)}</td>
+          <td>${escapeHtml(p.age)}</td>
+          <td>${escapeHtml(p.gender)}</td>
+          <td><strong>${escapeHtml(p.seat_number || "-")}</strong></td>
+        </tr>
+      `).join("");
+      el.className = "";
+      el.innerHTML = `
+        <div class="alert alert-info">Simulation only. This ticket is not valid for travel.</div>
+        <p><strong>PNR:</strong> <span style="font-size:1.15rem;color:var(--primary);">${escapeHtml(b.pnr)}</span></p>
+        <p><strong>Status:</strong> <span class="badge ${b.booking_status === "CONFIRMED" ? "badge-confirmed" : "badge-cancelled"}">${escapeHtml(b.booking_status)}</span></p>
+        <p><strong>Journey Date:</strong> ${escapeHtml(b.journey_date)} &middot; <strong>Class:</strong> ${escapeHtml(b.travel_class)}</p>
+        <p><strong>Total Passengers:</strong> ${escapeHtml(b.total_passengers)} &middot; <strong>Total Fare (Simulated):</strong> &#8377;${escapeHtml(b.total_fare)}</p>
+        <div class="table-wrap" style="margin-top:1rem;">
+          <table>
+            <thead><tr><th>Passenger</th><th>Age</th><th>Gender</th><th>Seat</th></tr></thead>
+            <tbody>${paxRows}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    if (pnr) {
+      apiFetch(`/api/bookings/pnr/${encodeURIComponent(pnr)}`)
+        .then(render)
+        .catch((err) => {
+          el.className = "";
+          el.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        });
+    } else {
+      el.className = "";
+      el.innerHTML = `<div class="alert alert-info">No recent booking found. Check <a href="my-bookings.html">My Bookings</a>.</div>`;
+    }
+  </script>
+</body>
+</html>

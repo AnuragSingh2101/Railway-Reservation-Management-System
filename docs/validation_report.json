@@ -1,0 +1,107 @@
+{
+  "validation_checks": {
+    "train_origin_codes_invalid": 0,
+    "train_dest_codes_invalid": 0,
+    "orphan_schedule_train_numbers": 0,
+    "orphan_schedule_stations": 0,
+    "missing_journey_days": 22561,
+    "invalid_journey_days": 35,
+    "invalid_time_format_entries": 32973,
+    "duplicate_schedule_entries": 928
+  },
+  "statistics": {
+    "total_trains": 5208,
+    "total_stations": 8990,
+    "total_schedules": 417080,
+    "valid_station_codes": 8990,
+    "valid_train_numbers": 5208
+  },
+  "invalid_origin_samples": [],
+  "invalid_dest_samples": [],
+  "invalid_day_samples": [
+    [
+      8,
+      "53017",
+      "CWLE"
+    ],
+    [
+      9,
+      "53017",
+      "KTLR"
+    ],
+    [
+      9,
+      "53017",
+      "KNSN"
+    ],
+    [
+      8,
+      "41112",
+      "MTCN"
+    ],
+    [
+      10,
+      "53017",
+      "JVT"
+    ]
+  ],
+  "time_format_samples": [
+    {
+      "train": "47154",
+      "station": "FM",
+      "arrival": "None",
+      "departure": "07:55:00"
+    },
+    {
+      "train": "56044",
+      "station": "TCR",
+      "arrival": "None",
+      "departure": "18:55:00"
+    },
+    {
+      "train": "19269",
+      "station": "PBR",
+      "arrival": "None",
+      "departure": "15:05:00"
+    },
+    {
+      "train": "58205",
+      "station": "R",
+      "arrival": "None",
+      "departure": "13:30:00"
+    },
+    {
+      "train": "63542",
+      "station": "GMO",
+      "arrival": "None",
+      "departure": "07:20:00"
+    }
+  ],
+  "duplicate_samples": [
+    [
+      "04857",
+      "PPR",
+      1
+    ],
+    [
+      "09765",
+      "FL",
+      1
+    ],
+    [
+      "08786",
+      "DRZ",
+      1
+    ],
+    [
+      "09766",
+      "RE",
+      1
+    ],
+    [
+      "04858",
+      "JU",
+      1
+    ]
+  ]
+}

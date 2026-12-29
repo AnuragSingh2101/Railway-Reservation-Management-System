@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PNR Enquiry - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container" style="max-width:720px;">
+    <div class="card">
+      <h2>PNR Enquiry</h2>
+      <div id="alert"></div>
+      <form id="pnr-form" style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:flex-end;">
+        <div class="form-group" style="flex:1;min-width:220px;margin-bottom:0;">
+          <label for="pnr">Enter PNR Number</label>
+          <input id="pnr" type="text" required placeholder="e.g. 1234567890" />
+        </div>
+        <button type="submit" class="btn">Search PNR</button>
+      </form>
+      <div id="pnr-result" aria-live="polite" style="margin-top:1.25rem;"></div>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+    document.getElementById("pnr-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlert("alert");
+      const resEl = document.getElementById("pnr-result");
+      resEl.innerHTML = `<span class="loading">Looking up PNR...</span>`;
+      const pnr = document.getElementById("pnr").value.trim().toUpperCase();
+      try {
+        const b = await apiFetch(`/api/bookings/pnr/${encodeURIComponent(pnr)}`);
+        const badgeClass = b.booking_status === "CONFIRMED" ? "badge-confirmed" : "badge-cancelled";
+        const paxRows = (b.passengers || []).map((p) => `
+          <tr>
+            <td>${escapeHtml(p.passenger_name)}</td>
+            <td>${escapeHtml(p.age)}</td>
+            <td>${escapeHtml(p.gender)}</td>
+            <td>${escapeHtml(p.seat_number || "-")}</td>
+          </tr>
+        `).join("");
+        resEl.innerHTML = `
+          <div style="border-top:1px solid var(--border);padding-top:1rem;">
+            <p><strong>PNR:</strong> ${escapeHtml(b.pnr)} &nbsp; <span class="badge ${badgeClass}">${escapeHtml(b.booking_status)}</span></p>
+            <p><strong>Train:</strong> ${escapeHtml(b.train_number)} - ${escapeHtml(b.train_name)}</p>
+            <p><strong>Route:</strong> ${escapeHtml(b.source_station)} → ${escapeHtml(b.destination_station)}</p>
+            <p><strong>Date:</strong> ${escapeHtml(b.journey_date)} &middot; <strong>Class:</strong> ${escapeHtml(b.travel_class)} &middot; <strong>Fare:</strong> &#8377;${escapeHtml(b.total_fare)}</p>
+            <div class="table-wrap" style="margin-top:0.75rem;">
+              <table>
+                <thead><tr><th>Passenger</th><th>Age</th><th>Gender</th><th>Seat</th></tr></thead>
+                <tbody>${paxRows}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        resEl.innerHTML = "";
+        showAlert("alert", err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Train Details & Schedule - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container">
+    <div id="alert"></div>
+    <div class="card" id="train-info">
+      <div class="loading">Loading train details...</div>
+    </div>
+    <div class="card">
+      <h2>Route Schedule</h2>
+      <div id="schedule-area" class="loading">Loading schedule...</div>
+    </div>
+    <div class="card">
+      <h2>Check Simulated Seat Availability</h2>
+      <form id="avail-form" class="grid-3">
+        <div class="form-group">
+          <label for="journey_date">Journey Date</label>
+          <input id="journey_date" type="date" required />
+        </div>
+        <div class="form-group">
+          <label for="travel_class">Class</label>
+          <select id="travel_class">
+            <option value="Sleeper">Sleeper</option>
+            <option value="3AC">3AC</option>
+            <option value="2AC">2AC</option>
+            <option value="1AC">1AC</option>
+            <option value="Chair Car">Chair Car</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end;margin-bottom:1rem;">
+          <button type="submit" class="btn">Check Availability</button>
+        </div>
+      </form>
+      <div id="avail-result" aria-live="polite"></div>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+    document.getElementById("journey_date").value = getQueryParam("journey_date") || "";
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest('a[href^="booking.html"]');
+      if (!link) return;
+      const url = new URL(link.href);
+      url.searchParams.set("journey_date", document.getElementById("journey_date").value);
+      url.searchParams.set("travel_class", document.getElementById("travel_class").value);
+      link.href = url.href;
+    });
+    const trainId = getQueryParam("train_id");
+    async function load() {
+      if (!/^[1-9]\d*$/.test(trainId)) {
+        showAlert("alert", "Missing train_id parameter.", "error");
+        return;
+      }
+      try {
+        const [train, sched] = await Promise.all([
+          apiFetch(`/api/trains/${trainId}`),
+          apiFetch(`/api/trains/${trainId}/schedule`),
+        ]);
+        document.getElementById("train-info").innerHTML = `
+          <h2>${escapeHtml(train.train_number)} - ${escapeHtml(train.train_name)}</h2>
+          <p class="muted">
+            Type: <strong>${escapeHtml(train.train_type || "-")}</strong> &middot;
+            Zone: <strong>${escapeHtml(train.zone || "-")}</strong> &middot;
+            Route: <strong>${escapeHtml(train.from_station_code || "-")} → ${escapeHtml(train.to_station_code || "-")}</strong> &middot;
+            Distance: <strong>${train.total_distance != null ? `${train.total_distance} km` : "-"}</strong>
+          </p>
+          <p style="margin-top:0.75rem;">
+            <a id="book-train" class="btn btn-accent btn-sm" href="booking.html?train_id=${train.id}&source=${encodeURIComponent(getQueryParam("source") || train.from_station_code || "")}&destination=${encodeURIComponent(getQueryParam("destination") || train.to_station_code || "")}">Book This Train</a>
+          </p>
+        `;
+        const stops = sched.route || [];
+        if (stops.length === 0) {
+          document.getElementById("schedule-area").innerHTML = `<p class="muted">No intermediate schedule data available.</p>`;
+        } else {
+          document.getElementById("schedule-area").innerHTML = `
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Stop #</th>
+                    <th>Station Code</th>
+                    <th>Station Name</th>
+                    <th>Arrival</th>
+                    <th>Departure</th>
+                    <th>Day (Arr / Dep)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${stops.map((s) => `
+                    <tr>
+                      <td>${escapeHtml(s.stop_number)}</td>
+                      <td><strong>${escapeHtml(s.station_code)}</strong></td>
+                      <td>${escapeHtml(s.station_name)}</td>
+                      <td>${escapeHtml(s.arrival_time || "-")}</td>
+                      <td>${escapeHtml(s.departure_time || "-")}</td>
+                      <td>${escapeHtml(s.arrival_day ?? "-")} / ${escapeHtml(s.departure_day ?? "-")}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+        document.getElementById("train-info").innerHTML = "";
+        document.getElementById("schedule-area").innerHTML = "";
+      }
+    }
+
+    const availabilityForm = document.getElementById("avail-form");
+    let pendingAvailability;
+    availabilityForm.addEventListener("input", () => {
+      pendingAvailability?.abort();
+      document.getElementById("avail-result").replaceChildren();
+    });
+    availabilityForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      pendingAvailability?.abort();
+      const request = new AbortController();
+      pendingAvailability = request;
+      const dt = document.getElementById("journey_date").value;
+      const cls = document.getElementById("travel_class").value;
+      const resEl = document.getElementById("avail-result");
+      resEl.innerHTML = `<span class="loading">Checking...</span>`;
+      try {
+        const d = await apiFetch(`/api/availability?train_id=${trainId}&journey_date=${encodeURIComponent(dt)}&travel_class=${encodeURIComponent(cls)}`, { signal: request.signal });
+        if (request.signal.aborted) return;
+        resEl.innerHTML = `<div class="alert ${d.available ? "alert-success" : "alert-error"}">
+          Simulated availability for <strong>${escapeHtml(cls)}</strong> on <strong>${escapeHtml(dt)}</strong>:
+          <strong>${d.available_seats} / ${d.total_seats}</strong> seats available.
+        </div>`;
+      } catch (err) {
+        if (request.signal.aborted) return;
+        resEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

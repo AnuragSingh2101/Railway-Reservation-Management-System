@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Search Trains - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <h2>Search Trains Between Stations</h2>
+      <div id="alert"></div>
+      <form id="search-form" class="grid-3">
+        <div class="form-group">
+          <label for="source">Source Station Code</label>
+          <input id="source" type="text" required placeholder="e.g. NDLS" />
+        </div>
+        <div class="form-group">
+          <label for="destination">Destination Station Code</label>
+          <input id="destination" type="text" required placeholder="e.g. BCT" />
+        </div>
+        <div class="form-group">
+          <label for="journey_date">Journey Date</label>
+          <input id="journey_date" type="date" />
+        </div>
+        <div>
+          <button type="submit" class="btn btn-accent">Search</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card" id="results-card">
+      <h2>Matching Trains</h2>
+      <div id="loading" class="loading hidden">Searching trains...</div>
+      <div id="results-area" aria-live="polite" class="muted">Enter source and destination station codes to search.</div>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+    let currentSearch;
+    async function runSearch(source, destination, journeyDate) {
+      currentSearch?.abort();
+      const request = new AbortController();
+      currentSearch = request;
+      clearAlert("alert");
+      const loading = document.getElementById("loading");
+      const area = document.getElementById("results-area");
+      loading.classList.remove("hidden");
+      area.innerHTML = "";
+      try {
+        const params = new URLSearchParams({ source, destination });
+        if (journeyDate) params.set("journey_date", journeyDate);
+        const data = await apiFetch(`/api/trains/search?${params.toString()}`, { signal: request.signal });
+        if (request.signal.aborted) return;
+        const trains = data.trains || [];
+        if (trains.length === 0) {
+          area.innerHTML = `<div class="alert alert-info">No trains found from <strong>${escapeHtml(source)}</strong> to <strong>${escapeHtml(destination)}</strong>.</div>`;
+          return;
+        }
+        const rows = trains.map((t) => {
+          const qs = new URLSearchParams({
+            train_id: t.id,
+            source,
+            destination,
+            ...(journeyDate ? { journey_date: journeyDate } : {}),
+          }).toString();
+          return `
+            <tr>
+              <td><strong>${escapeHtml(t.train_number)}</strong></td>
+              <td>${escapeHtml(t.train_name)}</td>
+              <td>${escapeHtml(t.train_type || "-")}</td>
+              <td>${escapeHtml(t.source_departure || t.source_arrival || "-")}</td>
+              <td>${escapeHtml(t.dest_arrival || t.dest_departure || "-")}</td>
+              <td>${t.duration_h != null ? `${t.duration_h}h ${t.duration_m || 0}m` : "-"}</td>
+              <td>${t.total_distance != null ? `${t.total_distance} km` : "-"}</td>
+              <td>
+                <a class="btn btn-sm btn-secondary" href="train-details.html?${qs}">Schedule</a>
+                <a class="btn btn-sm btn-accent" href="booking.html?${qs}">Book</a>
+              </td>
+            </tr>
+          `;
+        }).join("");
+        area.innerHTML = `
+          <p class="muted" style="margin-bottom:0.75rem;">Found <strong>${trains.length}</strong> train(s).</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Number</th>
+                  <th>Train Name</th>
+                  <th>Type</th>
+                  <th>Departs</th>
+                  <th>Arrives</th>
+                  <th>Full route duration</th>
+                  <th>Full route distance</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+      } catch (err) {
+        if (request.signal.aborted) return;
+        showAlert("alert", err.message, "error");
+        area.innerHTML = `<span class="muted">Unable to load results.</span>`;
+      } finally {
+        if (!request.signal.aborted) loading.classList.add("hidden");
+      }
+    }
+
+    document.getElementById("search-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const src = document.getElementById("source").value.trim().toUpperCase();
+      const dst = document.getElementById("destination").value.trim().toUpperCase();
+      const dt = document.getElementById("journey_date").value;
+      runSearch(src, dst, dt);
+    });
+
+    const initSrc = getQueryParam("source");
+    const initDst = getQueryParam("destination");
+    const initDt = getQueryParam("journey_date");
+    if (initSrc) document.getElementById("source").value = initSrc.toUpperCase();
+    if (initDst) document.getElementById("destination").value = initDst.toUpperCase();
+    if (initDt) document.getElementById("journey_date").value = initDt;
+    if (initSrc && initDst) runSearch(initSrc.toUpperCase(), initDst.toUpperCase(), initDt || "");
+  </script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Railway Reservation Management System</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container">
+    <div class="disclaimer">
+      <strong>Academic Simulation Notice:</strong> This application uses a static Kaggle railway dataset for train/station schedules and simulates seat availability internally. It is <strong>not</strong> affiliated with IRCTC or Indian Railways.
+    </div>
+
+    <section class="hero">
+      <h1>Book & Manage Simulated Railway Tickets</h1>
+      <p>Search trains between stations, inspect intermediate stops and schedules, check class-wise simulated seat availability, generate unique PNRs, and manage bookings.</p>
+    </section>
+
+    <section class="card">
+      <h2>Quick Train Search</h2>
+      <form id="quick-search-form" class="grid-3">
+        <div class="form-group">
+          <label for="source">From Station Code</label>
+          <input id="source" type="text" placeholder="e.g. NDLS" required />
+        </div>
+        <div class="form-group">
+          <label for="destination">To Station Code</label>
+          <input id="destination" type="text" placeholder="e.g. BCT" required />
+        </div>
+        <div class="form-group">
+          <label for="journey_date">Journey Date (optional)</label>
+          <input id="journey_date" type="date" />
+        </div>
+        <div>
+          <button type="submit" class="btn btn-accent">Search Trains</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="grid-3">
+      <div class="card">
+        <h2>Search & Schedules</h2>
+        <p class="muted">Find trains visiting your source before destination using ordered route stops.</p>
+        <p style="margin-top:0.75rem;"><a class="btn btn-sm" href="pages/search.html">Open Search</a></p>
+      </div>
+      <div class="card">
+        <h2>PNR Enquiry</h2>
+        <p class="muted">Retrieve your confirmed or cancelled booking details using your unique PNR.</p>
+        <p style="margin-top:0.75rem;"><a class="btn btn-sm" href="pages/pnr.html">Check PNR</a></p>
+      </div>
+      <div class="card">
+        <h2>My Bookings</h2>
+        <p class="muted">View your booking history and cancel tickets with automatic seat restoration.</p>
+        <p style="margin-top:0.75rem;"><a class="btn btn-sm" href="pages/my-bookings.html">View History</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration (NISG / CRIS Placement Project)</footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    renderNavbar("");
+    document.getElementById("quick-search-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const src = document.getElementById("source").value.trim().toUpperCase();
+      const dst = document.getElementById("destination").value.trim().toUpperCase();
+      const dt = document.getElementById("journey_date").value;
+      const params = new URLSearchParams({ source: src, destination: dst });
+      if (dt) params.set("journey_date", dt);
+      window.location.href = `pages/search.html?${params.toString()}`;
+    });
+  </script>
+</body>
+</html>
