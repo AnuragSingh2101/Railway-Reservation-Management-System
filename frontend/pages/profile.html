@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile & Saved Passengers - Railway Reservation System</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="../index.html">Railway Reservation System</a>
+    <nav class="nav-links" id="nav-links"></nav>
+  </header>
+
+  <main class="container" style="max-width:780px;">
+    <div id="alert"></div>
+
+    <div class="card">
+      <h2>My Profile</h2>
+      <form id="profile-form" class="grid-2">
+        <div class="form-group">
+          <label for="profile-name">Full Name</label>
+          <input id="profile-name" type="text" required maxlength="100" />
+        </div>
+        <div class="form-group">
+          <label for="profile-email">Email</label>
+          <input id="profile-email" type="email" disabled />
+        </div>
+        <div>
+          <button type="submit" class="btn btn-accent">Save Profile</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Change Password</h2>
+      <form id="password-form" class="grid-2">
+        <div class="form-group">
+          <label for="current-password">Current Password</label>
+          <input id="current-password" type="password" required />
+        </div>
+        <div class="form-group">
+          <label for="new-password">New Password (min 8 chars)</label>
+          <input id="new-password" type="password" required minlength="8" maxlength="72" />
+        </div>
+        <div>
+          <button type="submit" class="btn">Update Password</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Saved Passengers (Quick Book)</h2>
+      <form id="saved-form" class="grid-3" style="margin-bottom:1rem;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="sp-name">Name</label>
+          <input id="sp-name" type="text" required maxlength="100" placeholder="Passenger Name" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="sp-age">Age</label>
+          <input id="sp-age" type="number" required min="1" max="120" value="25" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="sp-gender">Gender</label>
+          <select id="sp-gender">
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div>
+          <button type="submit" class="btn btn-accent btn-sm">Save Passenger</button>
+        </div>
+      </form>
+      <div id="saved-list" class="muted">Loading saved passengers...</div>
+    </div>
+  </main>
+
+  <footer>Railway Reservation Management System &middot; Academic Demonstration</footer>
+
+  <script src="../js/api.js"></script>
+  <script>
+    renderNavbar("../");
+    if (!getToken()) {
+      document.querySelector("main").replaceChildren(document.getElementById("alert"));
+      showAlert("alert", "Please log in to view your profile.", "info");
+    } else {
+      loadProfile();
+      loadSaved();
+    }
+
+    async function loadProfile() {
+      try {
+        const me = await apiFetch("/api/auth/me");
+        document.getElementById("profile-name").value = me.name || "";
+        document.getElementById("profile-email").value = me.email || "";
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    }
+
+    document.getElementById("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const updated = await apiFetch("/api/auth/me", {
+          method: "PUT",
+          body: JSON.stringify({ name: document.getElementById("profile-name").value.trim() }),
+        });
+        setAuth(getToken(), updated);
+        renderNavbar("../");
+        showAlert("alert", "Profile updated.", "success");
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    });
+
+    document.getElementById("password-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("/api/auth/change-password", {
+          method: "POST",
+          body: JSON.stringify({
+            current_password: document.getElementById("current-password").value,
+            new_password: document.getElementById("new-password").value,
+          }),
+        });
+        e.target.reset();
+        showAlert("alert", "Password updated successfully.", "success");
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    });
+
+    async function loadSaved() {
+      const el = document.getElementById("saved-list");
+      try {
+        const items = await apiFetch("/api/auth/saved-passengers");
+        if (!items.length) {
+          el.innerHTML = `<p class="muted">No saved passengers yet.</p>`;
+          return;
+        }
+        el.innerHTML = `
+          <div class="table-wrap"><table>
+            <thead><tr><th>Name</th><th>Age</th><th>Gender</th><th>Action</th></tr></thead>
+            <tbody>${items.map((p) => `<tr>
+              <td>${escapeHtml(p.passenger_name)}</td>
+              <td>${escapeHtml(p.age)}</td>
+              <td>${escapeHtml(p.gender)}</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeSaved(${p.id})">Remove</button></td>
+            </tr>`).join("")}</tbody>
+          </table></div>
+        `;
+      } catch (err) {
+        el.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function removeSaved(id) {
+      try {
+        await apiFetch(`/api/auth/saved-passengers/${id}`, { method: "DELETE" });
+        loadSaved();
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    }
+
+    document.getElementById("saved-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("/api/auth/saved-passengers", {
+          method: "POST",
+          body: JSON.stringify({
+            passenger_name: document.getElementById("sp-name").value.trim(),
+            age: parseInt(document.getElementById("sp-age").value, 10),
+            gender: document.getElementById("sp-gender").value,
+          }),
+        });
+        e.target.reset();
+        document.getElementById("sp-age").value = 25;
+        loadSaved();
+      } catch (err) {
+        showAlert("alert", err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

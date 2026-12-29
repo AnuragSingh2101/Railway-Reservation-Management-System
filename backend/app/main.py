@@ -13,6 +13,7 @@ from fastapi import FastAPI, Depends, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.database import engine, Base, get_db
+from app.models import saved_passenger  # noqa: F401 - register table for create_all
 from app.routers import auth_router, station_router, train_router, booking_router, admin_router
 from app.services.booking_service import availability_snapshot
 from app.core.config import SEAT_CAPACITIES

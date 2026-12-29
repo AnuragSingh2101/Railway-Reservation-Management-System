@@ -105,25 +105,45 @@ def create_booking(db: Session, user_id: int, booking_data: BookingCreate) -> Bo
         .values(available_seats=SeatInventory.available_seats - booking_data.total_passengers)
     )
     result = db.execute(update_stmt)
-    if result.rowcount != 1:
+    if result.rowcount == 1:
+        booking_status = "CONFIRMED"
+        occupied = set(db.scalars(
+            select(Passenger.seat_number).join(Booking).filter_by(
+                train_id=inventory.train_id, journey_date=inventory.journey_date,
+                travel_class=inventory.travel_class, booking_status="CONFIRMED"
+            )
+        ))
+        prefix = booking_data.travel_class[:2].upper()
+        free = [f"{prefix}-{n}" for n in range(1, inventory.total_seats + 1)
+                if f"{prefix}-{n}" not in occupied]
+        if len(free) < booking_data.total_passengers:
+            db.rollback()
+            raise HTTPException(409, "Seat allocation conflict")
+    elif inventory.available_seats == 0:
+        rac_count = db.query(Booking.id).filter_by(
+            train_id=inventory.train_id,
+            journey_date=inventory.journey_date,
+            travel_class=inventory.travel_class,
+            booking_status="RAC",
+        ).count()
+        if rac_count < 5:
+            booking_status = "RAC"
+            free = [f"RAC-{rac_count + i + 1}" for i in range(booking_data.total_passengers)]
+        else:
+            wl_count = db.query(Booking.id).filter_by(
+                train_id=inventory.train_id,
+                journey_date=inventory.journey_date,
+                travel_class=inventory.travel_class,
+                booking_status="WL",
+            ).count()
+            booking_status = "WL"
+            free = [f"WL-{wl_count + i + 1}" for i in range(booking_data.total_passengers)]
+    else:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Insufficient seats available",
         )
-
-    occupied = set(db.scalars(
-        select(Passenger.seat_number).join(Booking).filter_by(
-            train_id=inventory.train_id, journey_date=inventory.journey_date,
-            travel_class=inventory.travel_class, booking_status="CONFIRMED"
-        )
-    ))
-    prefix = booking_data.travel_class[:2].upper()
-    free = [f"{prefix}-{n}" for n in range(1, inventory.total_seats + 1)
-            if f"{prefix}-{n}" not in occupied]
-    if len(free) < booking_data.total_passengers:
-        db.rollback()
-        raise HTTPException(409, "Seat allocation conflict")
 
     # Generate unique PNR
     pnr = generate_pnr()
@@ -143,7 +163,7 @@ def create_booking(db: Session, user_id: int, booking_data: BookingCreate) -> Bo
         journey_date=booking_data.journey_date,
         travel_class=booking_data.travel_class,
         total_passengers=booking_data.total_passengers,
-        booking_status="CONFIRMED",
+        booking_status=booking_status,
         total_fare=total_fare,
     )
     db.add(db_booking)
@@ -192,32 +212,77 @@ def get_user_bookings(db: Session, user_id: int):
 def cancel_booking(db: Session, booking_id: int, user_id: int) -> Booking | None:
     """
     Cancel a booking and restore seat inventory.
+    When a CONFIRMED booking is cancelled, auto-promote the earliest RAC/WL booking.
     Only the booking owner can cancel.
     """
+    booking = db.query(Booking).filter_by(id=booking_id, user_id=user_id).first()
+    if not booking:
+        return None
+    previous_status = booking.booking_status
+    if previous_status == "CANCELLED":
+        raise HTTPException(400, "Booking already cancelled")
+
     changed = db.execute(
         update(Booking).where(
             Booking.id == booking_id, Booking.user_id == user_id,
-            Booking.booking_status == "CONFIRMED",
+            Booking.booking_status == previous_status,
         ).values(booking_status="CANCELLED")
     )
-    booking = db.query(Booking).filter_by(id=booking_id, user_id=user_id).first()
-    if not booking:
-        db.rollback()
-        return None
     if changed.rowcount != 1:
         db.rollback()
         raise HTTPException(400, "Booking already cancelled")
-    restored = db.execute(
-        update(SeatInventory).where(
-            SeatInventory.train_id == booking.train_id,
-            SeatInventory.journey_date == booking.journey_date,
-            SeatInventory.travel_class == booking.travel_class,
-            SeatInventory.available_seats + booking.total_passengers <= SeatInventory.total_seats,
-        ).values(available_seats=SeatInventory.available_seats + booking.total_passengers)
-    )
-    if restored.rowcount != 1:
-        db.rollback()
-        raise HTTPException(409, "Seat inventory inconsistent")
+
+    if previous_status == "CONFIRMED":
+        restored = db.execute(
+            update(SeatInventory).where(
+                SeatInventory.train_id == booking.train_id,
+                SeatInventory.journey_date == booking.journey_date,
+                SeatInventory.travel_class == booking.travel_class,
+                SeatInventory.available_seats + booking.total_passengers <= SeatInventory.total_seats,
+            ).values(available_seats=SeatInventory.available_seats + booking.total_passengers)
+        )
+        if restored.rowcount != 1:
+            db.rollback()
+            raise HTTPException(409, "Seat inventory inconsistent")
+
+        # Auto-promote earliest RAC, then WL bookings that fit in available seats.
+        inv = db.query(SeatInventory).filter_by(
+            train_id=booking.train_id,
+            journey_date=booking.journey_date,
+            travel_class=booking.travel_class,
+        ).first()
+        if inv:
+            candidates = (
+                db.query(Booking)
+                .options(joinedload(Booking.passengers))
+                .filter(
+                    Booking.train_id == booking.train_id,
+                    Booking.journey_date == booking.journey_date,
+                    Booking.travel_class == booking.travel_class,
+                    Booking.booking_status.in_(["RAC", "WL"]),
+                )
+                .order_by(Booking.booking_status.asc(), Booking.id.asc())
+                .all()
+            )
+            prefix = booking.travel_class[:2].upper()
+            occupied = set(db.scalars(
+                select(Passenger.seat_number).join(Booking).filter_by(
+                    train_id=booking.train_id,
+                    journey_date=booking.journey_date,
+                    travel_class=booking.travel_class,
+                    booking_status="CONFIRMED",
+                )
+            ))
+            free = [f"{prefix}-{n}" for n in range(1, inv.total_seats + 1)
+                    if f"{prefix}-{n}" not in occupied]
+            for cand in candidates:
+                if cand.total_passengers <= inv.available_seats and cand.total_passengers <= len(free):
+                    cand.booking_status = "CONFIRMED"
+                    for pax in cand.passengers:
+                        seat = free.pop(0)
+                        pax.seat_number = seat
+                    inv.available_seats -= cand.total_passengers
+
     db.commit()
     db.refresh(booking)
     return booking

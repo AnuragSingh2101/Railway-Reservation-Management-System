@@ -161,12 +161,18 @@ def test_concurrent_inventory_and_cancel(db_and_client, monkeypatch):
                 total_passengers=1, passengers=[dict(passenger_name="A", age=21, gender="Other")])
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(lambda _: client.post("/api/bookings", json=body, headers=headers), range(2)))
-        assert sorted(r.status_code for r in results) == [201, 400]
-        booking_id = next(r.json()["id"] for r in results if r.status_code == 201)
-        url = f"/api/bookings/{booking_id}/cancel"
+        assert sorted(r.status_code for r in results) == [201, 201]
+        statuses = sorted(r.json()["booking_status"] for r in results)
+        assert statuses == ["CONFIRMED", "RAC"]
+        confirmed = next(r.json() for r in results if r.json()["booking_status"] == "CONFIRMED")
+        rac = next(r.json() for r in results if r.json()["booking_status"] == "RAC")
+        url = f"/api/bookings/{confirmed['id']}/cancel"
         cancellations = list(pool.map(lambda _: client.post(url, headers=headers), range(2)))
         assert sorted(r.status_code for r in cancellations) == [200, 400]
-    assert db.query(SeatInventory).one().available_seats == 1
+    # RAC booking should have been auto-promoted to CONFIRMED, occupying the freed seat.
+    promoted = client.get(f"/api/bookings/pnr/{rac['pnr']}", headers=headers).json()
+    assert promoted["booking_status"] == "CONFIRMED"
+    assert db.query(SeatInventory).one().available_seats == 0
 
 
 def test_public_availability_is_read_only(db_and_client):

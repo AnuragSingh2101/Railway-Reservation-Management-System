@@ -16,6 +16,22 @@
     <div class="card">
       <h2>My Bookings</h2>
       <div id="alert"></div>
+      <div id="bookings-filters" class="grid-3 hidden" style="margin-bottom:1rem;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-pnr">Search PNR</label>
+          <input id="filter-pnr" type="text" placeholder="Enter PNR..." />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-status">Status</label>
+          <select id="filter-status">
+            <option value="">All Statuses</option>
+            <option value="CONFIRMED">Confirmed</option>
+            <option value="RAC">RAC</option>
+            <option value="WL">Waitlisted (WL)</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+      </div>
       <div id="bookings-area" aria-live="polite" class="loading">Loading your bookings...</div>
     </div>
   </main>
@@ -25,6 +41,76 @@
   <script src="../js/api.js"></script>
   <script>
     renderNavbar("../");
+    let allBookings = [];
+    let currentPage = 1;
+    const perPage = 10;
+
+    function renderBookingsList() {
+      const area = document.getElementById("bookings-area");
+      const pnrQuery = document.getElementById("filter-pnr").value.trim().toLowerCase();
+      const statusQuery = document.getElementById("filter-status").value;
+      const filtered = allBookings.filter((b) => {
+        if (pnrQuery && !String(b.pnr).toLowerCase().includes(pnrQuery)) return false;
+        if (statusQuery && b.booking_status !== statusQuery) return false;
+        return true;
+      });
+      if (!filtered.length) {
+        area.innerHTML = `<p class="muted">No matching bookings found.</p>`;
+        return;
+      }
+      const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * perPage;
+      const pageItems = filtered.slice(start, start + perPage);
+      const rows = pageItems.map((b) => {
+        const badgeClass = b.booking_status === "CONFIRMED" ? "badge-confirmed" : "badge-cancelled";
+        const canCancel = ["CONFIRMED", "RAC", "WL"].includes(b.booking_status);
+        const cancelBtn = canCancel
+          ? `<button class="btn btn-danger btn-sm" aria-label="Cancel booking ${escapeHtml(b.pnr)}" onclick="cancelBooking(${b.id})">Cancel</button>`
+          : `<span class="muted">-</span>`;
+        return `
+          <tr>
+            <td><strong><a href="confirmation.html?pnr=${encodeURIComponent(b.pnr)}">${escapeHtml(b.pnr)}</a></strong></td>
+            <td>${escapeHtml(b.journey_date)}</td>
+            <td>${escapeHtml(b.travel_class)}</td>
+            <td>${escapeHtml(b.total_passengers)}</td>
+            <td>&#8377;${escapeHtml(b.total_fare)}</td>
+            <td><span class="badge ${badgeClass}">${escapeHtml(b.booking_status)}</span></td>
+            <td>${cancelBtn}</td>
+          </tr>
+        `;
+      }).join("");
+      const pager = totalPages > 1 ? `
+        <nav aria-label="bookings pages">
+          <span>Page ${currentPage} of ${totalPages}</span>
+          <button type="button" class="btn btn-sm btn-secondary" ${currentPage <= 1 ? "disabled" : ""} onclick="currentPage--; renderBookingsList();">Previous</button>
+          <button type="button" class="btn btn-sm btn-secondary" ${currentPage >= totalPages ? "disabled" : ""} onclick="currentPage++; renderBookingsList();">Next</button>
+        </nav>
+      ` : "";
+      area.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>PNR</th>
+                <th>Journey Date</th>
+                <th>Class</th>
+                <th>Passengers</th>
+                <th>Fare</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        ${pager}
+      `;
+    }
+
+    document.getElementById("filter-pnr").addEventListener("input", () => { currentPage = 1; renderBookingsList(); });
+    document.getElementById("filter-status").addEventListener("change", () => { currentPage = 1; renderBookingsList(); });
+
     async function loadBookings() {
       const area = document.getElementById("bookings-area");
       if (!getToken()) {
@@ -33,47 +119,14 @@
         return;
       }
       try {
-        const bookings = await apiFetch("/api/bookings/my");
+        allBookings = await apiFetch("/api/bookings/my") || [];
         area.className = "";
-        if (!bookings || bookings.length === 0) {
+        if (allBookings.length === 0) {
           area.innerHTML = `<p class="muted">You have no bookings yet. <a href="search.html">Search trains</a> to book a ticket.</p>`;
           return;
         }
-        const rows = bookings.map((b) => {
-          const badgeClass = b.booking_status === "CONFIRMED" ? "badge-confirmed" : "badge-cancelled";
-          const cancelBtn = b.booking_status === "CONFIRMED"
-            ? `<button class="btn btn-danger btn-sm" aria-label="Cancel booking ${escapeHtml(b.pnr)}" onclick="cancelBooking(${b.id})">Cancel</button>`
-            : `<span class="muted">-</span>`;
-          return `
-            <tr>
-              <td><strong>${escapeHtml(b.pnr)}</strong></td>
-              <td>${escapeHtml(b.journey_date)}</td>
-              <td>${escapeHtml(b.travel_class)}</td>
-              <td>${escapeHtml(b.total_passengers)}</td>
-              <td>&#8377;${escapeHtml(b.total_fare)}</td>
-              <td><span class="badge ${badgeClass}">${escapeHtml(b.booking_status)}</span></td>
-              <td>${cancelBtn}</td>
-            </tr>
-          `;
-        }).join("");
-        area.innerHTML = `
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>PNR</th>
-                  <th>Journey Date</th>
-                  <th>Class</th>
-                  <th>Passengers</th>
-                  <th>Fare</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>${rows}</tbody>
-            </table>
-          </div>
-        `;
+        document.getElementById("bookings-filters").classList.remove("hidden");
+        renderBookingsList();
       } catch (err) {
         area.className = "";
         showAlert("alert", err.message, "error");

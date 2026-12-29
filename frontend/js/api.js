@@ -97,6 +97,7 @@ function renderNavbar(activePrefix = "") {
   `;
   if (token) {
     html += `<a href="${base}pages/my-bookings.html">My Bookings</a>`;
+    html += `<a href="${base}pages/profile.html">Profile</a>`;
     if (user && user.role === "admin") {
       html += `<a href="${base}pages/admin.html">Admin</a>`;
     }
