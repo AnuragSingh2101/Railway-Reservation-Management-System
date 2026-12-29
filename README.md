@@ -202,6 +202,48 @@ See [verification and limitations](docs/resolution.md) for data counts, concurre
 - Data Quality Report: `docs/data_quality_report.json`
 - Validation Report: `docs/validation_report.json`
 
+## Fresh Clone & Re-Setup Guide
+
+When cloning this repository on a new machine (or after deleting the local folder), follow these steps:
+
+```powershell
+# 1. Clone the repository
+git clone https://github.com/AnuragSingh2101/Railway-Reservation-Management-System.git
+cd Railway-Reservation-Management-System
+
+# 2. Create and activate a virtual environment, then install dependencies
+python -m venv venv
+.\venv\Scripts\activate
+pip install -r backend/requirements.txt
+
+# 3. Create backend/.env (do NOT commit this file)
+# Generate a random SECRET_KEY:
+python -c "import secrets; print('APP_ENV=development\nSECRET_KEY=' + secrets.token_urlsafe(48))" > backend\.env
+
+# 4. Rebuild the local SQLite database (backend/railway.db) from data/raw/extracted/
+python scripts/clean_data.py
+python scripts/import_data.py
+
+# 5. Run backend + frontend together in one command
+.\venv\Scripts\python.exe -m uvicorn --app-dir backend app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Open:
+- **Frontend UI:** `http://127.0.0.1:8000/ui/`
+- **API Docs (Swagger):** `http://127.0.0.1:8000/docs`
+- **Health Check:** `http://127.0.0.1:8000/health`
+
+### What Is Excluded from Git (On Purpose)
+- `backend/.env` — local `SECRET_KEY` (recreate with step 3 above).
+- `backend/railway.db` — local SQLite database (rebuild with step 4 above; back it up separately only if you want to keep test users/bookings).
+- `venv/` & `.review-env/` — Python virtual environments (recreate with step 2 above).
+- `archive.zip` — raw zip archive (the extracted JSON files are already in `data/raw/extracted/`).
+
+### What NOT to Do
+- **Do not** commit `backend/.env`, `SECRET_KEY`, or `backend/railway.db`.
+- **Do not** run with `APP_ENV=production` without setting a strong, random `SECRET_KEY` (≥ 32 chars) in the runtime environment.
+- **Do not** point `DATABASE_URL` to a relative path like `sqlite:///./railway.db` if you start `uvicorn` from different directories — leave it commented out so `backend/railway.db` is always used.
+
 ## License
 
 This is an academic project for placement interview demonstration purposes.
