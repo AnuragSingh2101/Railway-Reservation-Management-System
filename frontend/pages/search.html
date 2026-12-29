@@ -37,6 +37,32 @@
 
     <div class="card" id="results-card">
       <h2>Matching Trains</h2>
+      <div id="filter-bar" class="grid-3 hidden" style="margin-bottom:1rem;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-type">Train Type</label>
+          <select id="filter-type">
+            <option value="">All Types</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="filter-time">Departure Window</label>
+          <select id="filter-time">
+            <option value="">Any Time</option>
+            <option value="morning">Morning (05:00 - 12:00)</option>
+            <option value="afternoon">Afternoon (12:00 - 17:00)</option>
+            <option value="evening">Evening (17:00 - 21:00)</option>
+            <option value="night">Night (21:00 - 05:00)</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="sort-by">Sort By</label>
+          <select id="sort-by">
+            <option value="departure">Departure Time</option>
+            <option value="duration">Duration (Shortest)</option>
+            <option value="distance">Distance (Shortest)</option>
+          </select>
+        </div>
+      </div>
       <div id="loading" class="loading hidden">Searching trains...</div>
       <div id="results-area" aria-live="polite" class="muted">Enter source and destination station codes to search.</div>
     </div>
@@ -47,7 +73,109 @@
   <script src="../js/api.js"></script>
   <script>
     renderNavbar("../");
+    attachStationAutocomplete("source");
+    attachStationAutocomplete("destination");
     let currentSearch;
+    let lastResults = { trains: [], source: "", destination: "", journeyDate: "" };
+
+    function parseHour(timeStr) {
+      const m = String(timeStr || "").match(/^(\d{1,2}):(\d{2})/);
+      return m ? parseInt(m[1], 10) : null;
+    }
+
+    function parseMinutes(timeStr) {
+      const m = String(timeStr || "").match(/^(\d{1,2}):(\d{2})/);
+      return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : 9999;
+    }
+
+    function renderFilteredResults() {
+      const area = document.getElementById("results-area");
+      const { trains, source, destination, journeyDate } = lastResults;
+      if (!trains.length) return;
+      const typeFilter = document.getElementById("filter-type").value;
+      const timeFilter = document.getElementById("filter-time").value;
+      const sortBy = document.getElementById("sort-by").value;
+
+      let filtered = trains.filter((t) => {
+        if (typeFilter && (t.train_type || "") !== typeFilter) return false;
+        if (timeFilter) {
+          const hr = parseHour(t.source_departure || t.source_arrival);
+          if (hr === null) return false;
+          if (timeFilter === "morning" && !(hr >= 5 && hr < 12)) return false;
+          if (timeFilter === "afternoon" && !(hr >= 12 && hr < 17)) return false;
+          if (timeFilter === "evening" && !(hr >= 17 && hr < 21)) return false;
+          if (timeFilter === "night" && !(hr >= 21 || hr < 5)) return false;
+        }
+        return true;
+      });
+
+      filtered = [...filtered].sort((a, b) => {
+        if (sortBy === "duration") {
+          const da = (a.duration_h ?? 999) * 60 + (a.duration_m ?? 0);
+          const db = (b.duration_h ?? 999) * 60 + (b.duration_m ?? 0);
+          return da - db;
+        }
+        if (sortBy === "distance") {
+          return (a.total_distance ?? 999999) - (b.total_distance ?? 999999);
+        }
+        return parseMinutes(a.source_departure || a.source_arrival) - parseMinutes(b.source_departure || b.source_arrival);
+      });
+
+      if (!filtered.length) {
+        area.innerHTML = `<div class="alert alert-info">No trains match the selected filters.</div>`;
+        return;
+      }
+
+      const rows = filtered.map((t) => {
+        const qs = new URLSearchParams({
+          train_id: t.id,
+          source,
+          destination,
+          ...(journeyDate ? { journey_date: journeyDate } : {}),
+        }).toString();
+        return `
+          <tr>
+            <td><strong>${escapeHtml(t.train_number)}</strong></td>
+            <td>${escapeHtml(t.train_name)}</td>
+            <td>${escapeHtml(t.train_type || "-")}</td>
+            <td>${escapeHtml(t.source_departure || t.source_arrival || "-")}</td>
+            <td>${escapeHtml(t.dest_arrival || t.dest_departure || "-")}</td>
+            <td>${t.duration_h != null ? `${t.duration_h}h ${t.duration_m || 0}m` : "-"}</td>
+            <td>${t.total_distance != null ? `${t.total_distance} km` : "-"}</td>
+            <td>
+              <a class="btn btn-sm btn-secondary" href="train-details.html?${qs}">Schedule</a>
+              <a class="btn btn-sm btn-accent" href="booking.html?${qs}">Book</a>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      area.innerHTML = `
+        <p class="muted" style="margin-bottom:0.75rem;">Showing <strong>${filtered.length}</strong> of <strong>${trains.length}</strong> train(s).</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Number</th>
+                <th>Train Name</th>
+                <th>Type</th>
+                <th>Departs</th>
+                <th>Arrives</th>
+                <th>Full route duration</th>
+                <th>Full route distance</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    ["filter-type", "filter-time", "sort-by"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", renderFilteredResults);
+    });
+
     async function runSearch(source, destination, journeyDate) {
       currentSearch?.abort();
       const request = new AbortController();
@@ -55,7 +183,9 @@
       clearAlert("alert");
       const loading = document.getElementById("loading");
       const area = document.getElementById("results-area");
+      const filterBar = document.getElementById("filter-bar");
       loading.classList.remove("hidden");
+      filterBar.classList.add("hidden");
       area.innerHTML = "";
       try {
         const params = new URLSearchParams({ source, destination });
@@ -67,49 +197,15 @@
           area.innerHTML = `<div class="alert alert-info">No trains found from <strong>${escapeHtml(source)}</strong> to <strong>${escapeHtml(destination)}</strong>.</div>`;
           return;
         }
-        const rows = trains.map((t) => {
-          const qs = new URLSearchParams({
-            train_id: t.id,
-            source,
-            destination,
-            ...(journeyDate ? { journey_date: journeyDate } : {}),
-          }).toString();
-          return `
-            <tr>
-              <td><strong>${escapeHtml(t.train_number)}</strong></td>
-              <td>${escapeHtml(t.train_name)}</td>
-              <td>${escapeHtml(t.train_type || "-")}</td>
-              <td>${escapeHtml(t.source_departure || t.source_arrival || "-")}</td>
-              <td>${escapeHtml(t.dest_arrival || t.dest_departure || "-")}</td>
-              <td>${t.duration_h != null ? `${t.duration_h}h ${t.duration_m || 0}m` : "-"}</td>
-              <td>${t.total_distance != null ? `${t.total_distance} km` : "-"}</td>
-              <td>
-                <a class="btn btn-sm btn-secondary" href="train-details.html?${qs}">Schedule</a>
-                <a class="btn btn-sm btn-accent" href="booking.html?${qs}">Book</a>
-              </td>
-            </tr>
-          `;
-        }).join("");
-        area.innerHTML = `
-          <p class="muted" style="margin-bottom:0.75rem;">Found <strong>${trains.length}</strong> train(s).</p>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Number</th>
-                  <th>Train Name</th>
-                  <th>Type</th>
-                  <th>Departs</th>
-                  <th>Arrives</th>
-                  <th>Full route duration</th>
-                  <th>Full route distance</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>${rows}</tbody>
-            </table>
-          </div>
-        `;
+        lastResults = { trains, source, destination, journeyDate };
+        const typeSelect = document.getElementById("filter-type");
+        const types = [...new Set(trains.map((t) => t.train_type).filter(Boolean))].sort();
+        typeSelect.replaceChildren(
+          Object.assign(document.createElement("option"), { value: "", textContent: "All Types" }),
+          ...types.map((tp) => Object.assign(document.createElement("option"), { value: tp, textContent: tp }))
+        );
+        filterBar.classList.remove("hidden");
+        renderFilteredResults();
       } catch (err) {
         if (request.signal.aborted) return;
         showAlert("alert", err.message, "error");

@@ -536,3 +536,57 @@ nav[aria-label$=" pages"] {
   flex-wrap: wrap;
   margin-top: 1rem;
 }
+
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.9rem;
+}
+
+.stat-card {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.1rem;
+}
+
+.stat-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  margin-bottom: 0.3rem;
+}
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+  .navbar, footer, .no-print {
+    display: none !important;
+  }
+  .card {
+    border: 1px solid #ccc;
+    background: #fff;
+    color: #000;
+    box-shadow: none;
+  }
+  .card h2, th, td, strong, .badge {
+    color: #000 !important;
+    background: #fff !important;
+    border-color: #999 !important;
+  }
+  .alert-info {
+    background: #f4f4f4 !important;
+    color: #000 !important;
+    border-color: #999 !important;
+  }
+}

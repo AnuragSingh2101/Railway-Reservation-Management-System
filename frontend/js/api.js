@@ -134,6 +134,53 @@ function getQueryParam(name) {
   return params.get(name);
 }
 
+const CLASS_FARES = {
+  "Sleeper": 200,
+  "3AC": 400,
+  "2AC": 600,
+  "1AC": 1000,
+  "Chair Car": 250,
+};
+
+function attachStationAutocomplete(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const listId = `${inputId}-suggestions`;
+  let datalist = document.getElementById(listId);
+  if (!datalist) {
+    datalist = document.createElement("datalist");
+    datalist.id = listId;
+    document.body.appendChild(datalist);
+  }
+  input.setAttribute("list", listId);
+  input.setAttribute("autocomplete", "off");
+  let timer;
+  let controller;
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) {
+      datalist.replaceChildren();
+      return;
+    }
+    timer = setTimeout(async () => {
+      controller?.abort();
+      controller = new AbortController();
+      try {
+        const items = await apiFetch(`/api/stations/suggest?q=${encodeURIComponent(q)}&limit=10`, { signal: controller.signal });
+        datalist.replaceChildren(...items.map((s) => {
+          const opt = document.createElement("option");
+          opt.value = s.station_code;
+          opt.label = `${s.station_code} - ${s.station_name}`;
+          return opt;
+        }));
+      } catch {
+        // Ignore transient autocomplete failures.
+      }
+    }, 180);
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const now = new Date();
   const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);

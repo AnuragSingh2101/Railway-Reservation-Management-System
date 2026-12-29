@@ -12,6 +12,7 @@ from app.schemas.station import StationResponse, StationCreate, StationUpdate
 from app.services.station_service import (
     get_all_stations,
     get_station_by_code,
+    suggest_stations,
     create_station,
     update_station,
 )
@@ -25,6 +26,16 @@ router = APIRouter(prefix="/api/stations", tags=["Stations"])
 def list_stations(skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
     """Get list of all active stations."""
     return get_all_stations(db, skip=skip, limit=limit)
+
+
+@router.get("/suggest", response_model=List[StationResponse])
+def suggest_stations_endpoint(
+    q: str = Query(..., min_length=1, max_length=60, description="Station code or name query"),
+    limit: int = Query(10, ge=1, le=25),
+    db: Session = Depends(get_db),
+):
+    """Autocomplete station suggestions by code or name."""
+    return suggest_stations(db, q, limit=limit)
 
 
 @router.get("/{station_code}", response_model=StationResponse)

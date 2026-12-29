@@ -67,6 +67,8 @@
   <script src="js/api.js"></script>
   <script>
     renderNavbar("");
+    attachStationAutocomplete("source");
+    attachStationAutocomplete("destination");
     document.getElementById("quick-search-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const src = document.getElementById("source").value.trim().toUpperCase();

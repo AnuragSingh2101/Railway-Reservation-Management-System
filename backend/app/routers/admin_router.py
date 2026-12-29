@@ -5,12 +5,16 @@ Admin routes: admin dashboard - manage trains, stations, view all bookings.
 
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, aliased
 
 from app.database import get_db
 from app.schemas.train import TrainResponse, TrainCreate, TrainUpdate
 from app.schemas.station import StationResponse, StationCreate, StationUpdate
 from app.schemas.booking import BookingResponse
+from app.models.booking import Booking
+from app.models.station import Station
+from app.models.train import Train
 from app.services.train_service import (
     get_all_trains,
     create_train,
@@ -112,6 +116,65 @@ def admin_edit_station(
     if not station:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Station not found")
     return station
+
+
+# Admin analytics
+@router.get("/stats")
+def admin_stats(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin_user),
+):
+    """Summary analytics for the admin dashboard."""
+    total_users = db.query(func.count(User.id)).scalar() or 0
+    total_trains = db.query(func.count(Train.id)).scalar() or 0
+    total_stations = db.query(func.count(Station.id)).scalar() or 0
+    total_bookings = db.query(func.count(Booking.id)).scalar() or 0
+    confirmed_bookings = (
+        db.query(func.count(Booking.id))
+        .filter(Booking.booking_status == "CONFIRMED")
+        .scalar() or 0
+    )
+    cancelled_bookings = (
+        db.query(func.count(Booking.id))
+        .filter(Booking.booking_status == "CANCELLED")
+        .scalar() or 0
+    )
+    total_revenue = (
+        db.query(func.coalesce(func.sum(Booking.total_fare), 0))
+        .filter(Booking.booking_status == "CONFIRMED")
+        .scalar() or 0
+    )
+
+    src = aliased(Station)
+    dst = aliased(Station)
+    top_rows = (
+        db.query(
+            src.station_code.label("source"),
+            dst.station_code.label("destination"),
+            func.count(Booking.id).label("bookings"),
+        )
+        .join(src, src.id == Booking.source_station_id)
+        .join(dst, dst.id == Booking.destination_station_id)
+        .filter(Booking.booking_status == "CONFIRMED")
+        .group_by(src.station_code, dst.station_code)
+        .order_by(func.count(Booking.id).desc())
+        .limit(5)
+        .all()
+    )
+
+    return {
+        "total_users": total_users,
+        "total_trains": total_trains,
+        "total_stations": total_stations,
+        "total_bookings": total_bookings,
+        "confirmed_bookings": confirmed_bookings,
+        "cancelled_bookings": cancelled_bookings,
+        "total_revenue": float(total_revenue),
+        "top_routes": [
+            {"source": r.source, "destination": r.destination, "bookings": r.bookings}
+            for r in top_rows
+        ],
+    }
 
 
 # Admin booking management

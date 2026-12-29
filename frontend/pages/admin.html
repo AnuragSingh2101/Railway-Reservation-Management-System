@@ -16,6 +16,8 @@
     <div class="card">
       <h2>Admin Dashboard</h2>
       <div id="alert"></div>
+      <div id="admin-stats" class="grid-4" style="margin-bottom:1.25rem;"></div>
+      <div id="admin-top-routes" style="margin-bottom:1.25rem;"></div>
       <div class="tabs">
         <button class="tab-btn active" data-tab="bookings">All Bookings</button>
         <button class="tab-btn" data-tab="trains">Manage Trains</button>
@@ -211,7 +213,41 @@
       }
     });
 
+    async function loadAdminStats() {
+      const statsEl = document.getElementById("admin-stats");
+      const routesEl = document.getElementById("admin-top-routes");
+      try {
+        const s = await apiFetch("/api/admin/stats");
+        statsEl.innerHTML = [
+          ["Total Bookings", s.total_bookings],
+          ["Confirmed / Cancelled", `${s.confirmed_bookings} / ${s.cancelled_bookings}`],
+          ["Simulated Revenue", `&#8377;${s.total_revenue}`],
+          ["Users / Trains / Stations", `${s.total_users} / ${s.total_trains} / ${s.total_stations}`],
+        ].map(([label, val]) => `
+          <div class="stat-card">
+            <div class="stat-label">${escapeHtml(label)}</div>
+            <div class="stat-value">${val}</div>
+          </div>
+        `).join("");
+        if (s.top_routes && s.top_routes.length) {
+          routesEl.innerHTML = `
+            <h3 style="margin-bottom:0.5rem;">Top Routes (Confirmed)</h3>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Source</th><th>Destination</th><th>Bookings</th></tr></thead>
+              <tbody>${s.top_routes.map((r) => `<tr><td><strong>${escapeHtml(r.source)}</strong></td><td><strong>${escapeHtml(r.destination)}</strong></td><td>${escapeHtml(r.bookings)}</td></tr>`).join("")}</tbody>
+            </table></div>
+          `;
+        } else {
+          routesEl.innerHTML = "";
+        }
+      } catch {
+        statsEl.innerHTML = "";
+        routesEl.innerHTML = "";
+      }
+    }
+
     if (getToken() && getUser()?.role === "admin") {
+      loadAdminStats();
       loadAdminData();
     } else {
       document.querySelector("main").replaceChildren(document.getElementById("alert"));

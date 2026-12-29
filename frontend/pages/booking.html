@@ -49,6 +49,7 @@
         <h3 style="margin:1rem 0 0.5rem;color:var(--primary);">Passengers</h3>
         <div id="passengers-container"></div>
         <button type="button" class="btn btn-secondary btn-sm" id="add-passenger-btn">+ Add Passenger</button>
+        <div id="fare-estimate" class="alert alert-info" style="margin-top:1rem;"></div>
         <hr style="margin:1.25rem 0;border:none;border-top:1px solid var(--border);" />
         <button type="submit" class="btn btn-accent">Confirm Simulated Booking</button>
       </form>
@@ -60,6 +61,16 @@
   <script src="../js/api.js"></script>
   <script>
     renderNavbar("../");
+    attachStationAutocomplete("source_station_code");
+    attachStationAutocomplete("destination_station_code");
+    function updateFareEstimate() {
+      const el = document.getElementById("fare-estimate");
+      if (!el) return;
+      const cls = document.getElementById("travel_class").value;
+      const count = container.children.length;
+      const perPax = CLASS_FARES[cls] || 0;
+      el.innerHTML = `Estimated simulated fare: <strong>&#8377;${perPax * count}</strong> (${count} &times; &#8377;${perPax} for ${escapeHtml(cls)})`;
+    }
     function promptLogin() {
       showAlert("alert", "Sign in before entering passenger details. ", "info");
       const link = document.createElement("a");
@@ -110,16 +121,19 @@
         remove.onclick = () => {
           div.remove();
           addButton.disabled = false;
+          updateFareEstimate();
           addButton.focus();
         };
         div.appendChild(remove);
       }
       container.appendChild(div);
       addButton.disabled = container.children.length >= 10;
+      updateFareEstimate();
     }
 
     addPassengerRow();
     document.getElementById("add-passenger-btn").addEventListener("click", addPassengerRow);
+    document.getElementById("travel_class").addEventListener("change", updateFareEstimate);
 
     const qTrain = getQueryParam("train_id");
     const qSrc = getQueryParam("source");

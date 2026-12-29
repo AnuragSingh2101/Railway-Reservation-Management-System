@@ -43,6 +43,7 @@
         </div>
       </form>
       <div id="avail-result" aria-live="polite"></div>
+      <div id="all-classes-result" aria-live="polite" style="margin-top:1rem;"></div>
     </div>
   </main>
 
@@ -137,14 +138,40 @@
       const dt = document.getElementById("journey_date").value;
       const cls = document.getElementById("travel_class").value;
       const resEl = document.getElementById("avail-result");
+      const allEl = document.getElementById("all-classes-result");
       resEl.innerHTML = `<span class="loading">Checking...</span>`;
+      allEl.innerHTML = "";
       try {
-        const d = await apiFetch(`/api/availability?train_id=${trainId}&journey_date=${encodeURIComponent(dt)}&travel_class=${encodeURIComponent(cls)}`, { signal: request.signal });
+        const classes = Object.keys(CLASS_FARES);
+        const results = await Promise.all(
+          classes.map((c) =>
+            apiFetch(`/api/availability?train_id=${trainId}&journey_date=${encodeURIComponent(dt)}&travel_class=${encodeURIComponent(c)}`, { signal: request.signal })
+          )
+        );
         if (request.signal.aborted) return;
-        resEl.innerHTML = `<div class="alert ${d.available ? "alert-success" : "alert-error"}">
-          Simulated availability for <strong>${escapeHtml(cls)}</strong> on <strong>${escapeHtml(dt)}</strong>:
-          <strong>${d.available_seats} / ${d.total_seats}</strong> seats available.
+        const selected = results.find((r) => r.travel_class === cls) || results[0];
+        resEl.innerHTML = `<div class="alert ${selected.available ? "alert-success" : "alert-error"}">
+          Simulated availability for <strong>${escapeHtml(selected.travel_class)}</strong> on <strong>${escapeHtml(dt)}</strong>:
+          <strong>${selected.available_seats} / ${selected.total_seats}</strong> seats available
+          (&#8377;${CLASS_FARES[selected.travel_class]}/passenger).
         </div>`;
+        allEl.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Class</th><th>Fare / Passenger</th><th>Available</th><th>Status</th></tr></thead>
+              <tbody>
+                ${results.map((r) => `
+                  <tr${r.travel_class === cls ? ' style="background:var(--accent-muted);"' : ""}>
+                    <td><strong>${escapeHtml(r.travel_class)}</strong></td>
+                    <td>&#8377;${CLASS_FARES[r.travel_class]}</td>
+                    <td>${r.available_seats} / ${r.total_seats}</td>
+                    <td><span class="badge ${r.available ? "badge-confirmed" : "badge-cancelled"}">${r.available ? "Available" : "Full"}</span></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
       } catch (err) {
         if (request.signal.aborted) return;
         resEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;

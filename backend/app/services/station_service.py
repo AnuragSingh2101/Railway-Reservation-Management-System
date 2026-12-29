@@ -3,6 +3,7 @@
 Station service - station management.
 """
 
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models.station import Station
@@ -26,6 +27,27 @@ def get_station_by_code(db: Session, station_code: str) -> Station | None:
 def get_station_by_id(db: Session, station_id: int) -> Station | None:
     """Get a station by ID."""
     return db.query(Station).filter(Station.id == station_id).first()
+
+
+def suggest_stations(db: Session, query: str, limit: int = 10):
+    """Search active stations by code or name prefix/substring."""
+    term = query.strip()
+    if not term:
+        return []
+    pattern = f"%{term}%"
+    return (
+        db.query(Station)
+        .filter(
+            Station.is_active.is_(True),
+            or_(
+                Station.station_code.ilike(pattern),
+                Station.station_name.ilike(pattern),
+            ),
+        )
+        .order_by(Station.station_code)
+        .limit(limit)
+        .all()
+    )
 
 
 def create_station(db: Session, station_data: StationCreate) -> Station:
